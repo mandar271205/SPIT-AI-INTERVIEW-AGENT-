@@ -1,7 +1,4 @@
 "use client";
-import { db } from '@/utils/db';
-import { interview_sessions, cv_uploads } from '@/utils/schema';
-import { desc, eq } from 'drizzle-orm';
 import React, { useEffect, useState } from 'react'
 import { FileText, FileBarChart, LoaderCircle, Download, FileUp, Calendar, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
@@ -34,19 +31,10 @@ function UserProfile() {
 
     const fetchData = async () => {
         try {
-            // Fetch mock interviews
-            const mockResponse = await db.select()
-                .from(interview_sessions)
-                .where(eq(interview_sessions.createdBy, userEmail))
-                .orderBy(desc(interview_sessions.id));
-            setMockInterviews(mockResponse);
-
-            // Fetch CV uploads
-            const cvResponse = await db.select()
-                .from(cv_uploads)
-                .where(eq(cv_uploads.userEmail, userEmail))
-                .orderBy(desc(cv_uploads.id));
-            setCvUploadsList(cvResponse);
+            const response = await fetch('/api/profile');
+            const data = await response.json();
+            setMockInterviews(data.mockInterviews || []);
+            setCvUploadsList(data.cvUploads || []);
         } catch (error) {
             console.error("Failed to fetch user data", error);
         } finally {

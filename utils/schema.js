@@ -9,6 +9,15 @@ export const usersTable = pgTable("users", {
         createdAt: timestamp("createdAt", { mode: 'string' }).defaultNow(),
 });
 
+export const password_reset_tokens = pgTable("password_reset_tokens", {
+  id: serial("id").primaryKey().notNull(),
+  userEmail: varchar("userEmail", { length: 255 }).notNull(),
+  tokenHash: varchar("tokenHash", { length: 255 }).notNull().unique(),
+  expiresAt: timestamp("expiresAt", { mode: 'string' }).notNull(),
+  used: boolean("used").default(false),
+  createdAt: timestamp("createdAt", { mode: 'string' }).defaultNow(),
+});
+
 
 export const interview_sessions = pgTable("interview_sessions", {
   id: serial("id").primaryKey().notNull(),
@@ -19,6 +28,9 @@ export const interview_sessions = pgTable("interview_sessions", {
   generatedQuestions: text("jsonmockresp").notNull(), // JSON array of questions
   createdBy: varchar("createdby", { length: 255 }).notNull(),
   createdAt: timestamp("createdat", { mode: 'string' }).defaultNow(),
+  resumeSnapshot: text("resume_snapshot"),
+  targetCompany: varchar("target_company", { length: 255 }),
+  roundType: varchar("round_type", { length: 255 }),
   aiSummary: text("aiSummary"),
   overallScore: integer("overallScore"),
   cameraEnabled: boolean("cameraEnabled").default(false),
@@ -44,6 +56,7 @@ export const session_metrics = pgTable("session_metrics", {
   eyeContactScore: integer("eyeContactScore"),
   handGestureCount: integer("handGestureCount"),
   badPostureCount: integer("badPostureCount"),
+  samplesJson: text("samplesJson"),
 });
 
 export const cv_uploads = pgTable("cv_uploads", {
@@ -64,6 +77,28 @@ export const preparation_planner = pgTable("preparation_planner", {
   active: boolean("active").default(true),
   createdAt: timestamp("createdAt", { mode: 'string' }).defaultNow(),
   updatedAt: timestamp("updatedAt", { mode: 'string' }).defaultNow(),
+});
+
+export const planner_tasks = pgTable("planner_tasks", {
+  id: serial("id").primaryKey().notNull(),
+  userEmail: varchar("userEmail", { length: 255 }).notNull(),
+  week: integer("week"),
+  day: integer("day"),
+  task: text("task").notNull(),
+  topic: varchar("topic", { length: 255 }),
+  status: varchar("status", { length: 50 }).default('pending'),
+  sourcePlannerId: integer("sourcePlannerId"),
+  createdAt: timestamp("createdAt", { mode: 'string' }).defaultNow(),
+  updatedAt: timestamp("updatedAt", { mode: 'string' }).defaultNow(),
+});
+
+export const quick_practice_sessions = pgTable("quick_practice_sessions", {
+  id: serial("id").primaryKey().notNull(),
+  userEmail: varchar("userEmail", { length: 255 }).notNull(),
+  topic: varchar("topic", { length: 255 }),
+  questionsJson: text("questionsJson"),
+  averageScore: integer("averageScore"),
+  createdAt: timestamp("createdAt", { mode: 'string' }).defaultNow(),
 });
 
 export const improvement_roadmap = pgTable("improvement_roadmap", {

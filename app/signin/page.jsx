@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { LoaderCircle, Lock, Mail, ArrowRight } from 'lucide-react';
+import { signIn } from 'next-auth/react';
 
 export default function SignInPage() {
   const router = useRouter();
@@ -11,6 +12,14 @@ export default function SignInPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleAvailable, setGoogleAvailable] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/auth/providers')
+      .then((res) => res.json())
+      .then((providers) => setGoogleAvailable(Boolean(providers?.google)))
+      .catch(() => setGoogleAvailable(false));
+  }, []);
 
   const handleSignIn = async (e) => {
     e.preventDefault();
@@ -140,9 +149,9 @@ export default function SignInPage() {
                 />
               </div>
               <div className="flex justify-end mt-2">
-                <a href="#" className="text-sm font-bold text-blue-600 hover:text-blue-500 transition-colors">
+                <Link href="/forgot-password" className="text-sm font-bold text-blue-600 hover:text-blue-500 transition-colors">
                   Forgot password?
-                </a>
+                </Link>
               </div>
             </div>
 
@@ -158,6 +167,16 @@ export default function SignInPage() {
               )}
             </button>
           </form>
+
+          {googleAvailable && (
+            <button
+              type="button"
+              onClick={() => signIn('google', { callbackUrl: '/auth/oauth-bridge' })}
+              className="w-full mt-4 flex justify-center items-center gap-2 bg-white text-gray-800 py-4 px-4 rounded-xl border border-gray-200 hover:bg-gray-50 font-bold text-base transition-all hover:-translate-y-0.5"
+            >
+              Sign in with Google
+            </button>
+          )}
 
           <p className="mt-8 text-center text-sm font-medium text-gray-600">
             Don't have an account?{' '}

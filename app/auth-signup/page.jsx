@@ -3,13 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { LoaderCircle, Lock, Mail, UserPlus, CheckCircle2, User, KeyRound, ArrowRight, Sparkles, Shield, Zap, ChevronLeft } from 'lucide-react';
+import { LoaderCircle, Lock, Mail, UserPlus, CheckCircle2, User, ArrowRight, Sparkles, Shield, Zap } from 'lucide-react';
 
 export default function SignUpPage() {
   const router = useRouter();
-
-  // Step Management
-  const [step, setStep] = useState(1); // 1 = Details, 2 = OTP
 
   // Form State
   const [name, setName] = useState('');
@@ -17,13 +14,11 @@ export default function SignUpPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Handle Step 1 Submission
-  const handleRequestOtp = (e) => {
+  const handleSignUp = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -37,55 +32,13 @@ export default function SignUpPage() {
       return;
     }
 
-    // Simulate sending OTP
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setStep(2);
-    }, 1500);
-  };
-
-  // Handle OTP Input Change
-  const handleOtpChange = (index, value) => {
-    if (isNaN(value)) return;
-
-    const newOtp = [...otp];
-    newOtp[index] = value;
-    setOtp(newOtp);
-
-    // Auto-focus next input
-    if (value !== '' && index < 5) {
-      const nextInput = document.getElementById(`otp-${index + 1}`);
-      if (nextInput) nextInput.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index, e) => {
-    if (e.key === 'Backspace' && otp[index] === '' && index > 0) {
-      const prevInput = document.getElementById(`otp-${index - 1}`);
-      if (prevInput) prevInput.focus();
-    }
-  };
-
-  // Handle Step 2 Submission (Final Signup)
-  const handleVerifyAndSignUp = async (e) => {
-    e.preventDefault();
-    setError('');
-
-    const enteredOtp = otp.join('');
-    if (enteredOtp.length !== 6) {
-      setError('Please enter the complete 6-digit OTP');
-      return;
-    }
-
     setLoading(true);
 
     try {
-      // Existing API Logic - we only pass email and password to keep logic unmodified
       const response = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, action: 'signup' }),
+        body: JSON.stringify({ name, username, email, password, action: 'signup' }),
       });
 
       const data = await response.json();
@@ -127,20 +80,18 @@ export default function SignUpPage() {
 
           {/* Step Indicator */}
           <div className="flex items-center gap-3 mb-10">
-            <div className={`flex items-center justify-center w-8 h-8 rounded-full text-sm font-extrabold transition-all ${step >= 1 ? 'bg-blue-600 text-white shadow-md shadow-blue-200' : 'bg-gray-100 text-gray-400'}`}>1</div>
-            <div className={`flex-1 h-1 rounded-full transition-all duration-500 ${step >= 2 ? 'bg-blue-600' : 'bg-gray-100'}`}></div>
-            <div className={`flex items-center justify-center w-8 h-8 rounded-full text-sm font-extrabold transition-all ${step >= 2 ? 'bg-blue-600 text-white shadow-md shadow-blue-200' : 'bg-gray-100 text-gray-400'}`}>2</div>
+            <div className="flex items-center justify-center w-8 h-8 rounded-full text-sm font-extrabold bg-blue-600 text-white shadow-md shadow-blue-200">1</div>
+            <div className="flex-1 h-1 rounded-full bg-blue-100"></div>
+            <div className="flex items-center justify-center w-8 h-8 rounded-full text-sm font-extrabold bg-blue-50 text-blue-600">✓</div>
           </div>
 
           {/* Heading */}
           <div className="mb-8">
             <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight mb-2">
-              {step === 1 ? 'Create your account' : 'Verify your email'}
+              Create your account
             </h1>
             <p className="text-gray-500 font-medium">
-              {step === 1
-                ? 'Join thousands preparing smarter with AI.'
-                : <span>We sent a 6-digit code to <span className="text-blue-600 font-bold">{email}</span></span>}
+              Join thousands preparing smarter with AI.
             </p>
           </div>
 
@@ -152,9 +103,7 @@ export default function SignUpPage() {
             </div>
           )}
 
-          {/* ── Step 1: Details Form ── */}
-          {step === 1 ? (
-            <form onSubmit={handleRequestOtp} className="space-y-5">
+          <form onSubmit={handleSignUp} className="space-y-5">
 
               {/* Name + Username */}
               <div className="grid grid-cols-2 gap-4">
@@ -245,9 +194,9 @@ export default function SignUpPage() {
                 className="w-full mt-4 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-extrabold py-4 rounded-xl shadow-xl shadow-blue-200 hover:shadow-blue-300 transition-all hover:-translate-y-0.5 active:translate-y-0 text-base"
               >
                 {loading ? (
-                  <><LoaderCircle className="w-5 h-5 animate-spin" /> Sending code...</>
+                  <><LoaderCircle className="w-5 h-5 animate-spin" /> Creating account...</>
                 ) : (
-                  <>Continue <ArrowRight className="w-5 h-5" /></>
+                  <>Create Account <ArrowRight className="w-5 h-5" /></>
                 )}
               </button>
 
@@ -258,59 +207,6 @@ export default function SignUpPage() {
                 </Link>
               </p>
             </form>
-
-          ) : (
-            /* ── Step 2: OTP Verification ── */
-            <form onSubmit={handleVerifyAndSignUp} className="space-y-8">
-              <div>
-                <label className="block text-xs font-extrabold text-gray-500 uppercase tracking-wider mb-5 text-center">
-                  Enter 6-digit verification code
-                </label>
-                <div className="flex justify-between gap-2">
-                  {otp.map((digit, index) => (
-                    <input
-                      key={index}
-                      id={`otp-${index}`}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={1}
-                      value={digit}
-                      onChange={(e) => handleOtpChange(index, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                      className={`w-full aspect-square max-w-[52px] text-center text-2xl font-extrabold border-2 rounded-2xl outline-none transition-all ${digit ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-md shadow-blue-100' : 'border-gray-200 bg-gray-50 text-gray-800 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50'}`}
-                    />
-                  ))}
-                </div>
-                <p className="text-center text-xs text-gray-400 font-medium mt-4">
-                  Didn't receive a code?{' '}
-                  <button type="button" onClick={handleRequestOtp} className="text-blue-600 font-bold hover:underline">
-                    Resend
-                  </button>
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <button
-                  type="submit"
-                  disabled={loading || otp.join('').length !== 6}
-                  className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold py-4 rounded-xl shadow-xl shadow-blue-200 transition-all hover:-translate-y-0.5 active:translate-y-0 text-base"
-                >
-                  {loading ? (
-                    <><LoaderCircle className="w-5 h-5 animate-spin" /> Verifying...</>
-                  ) : (
-                    <><UserPlus className="w-5 h-5" /> Create Account</>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setStep(1); setOtp(['','','','','','']); setError(''); }}
-                  className="w-full flex items-center justify-center gap-2 text-sm font-bold text-gray-500 hover:text-gray-800 py-3 rounded-xl hover:bg-gray-50 transition-all"
-                >
-                  <ChevronLeft className="w-4 h-4" /> Back to details
-                </button>
-              </div>
-            </form>
-          )}
         </div>
       </div>
 

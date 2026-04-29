@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useFaceEmotion } from "@/hooks/useFaceEmotion";
 import { useCamera } from "../../hooks/useCamera";
 import { useMediapipe } from "../../hooks/useMediaPipe";
+import { useMetrics } from "@/context/MetricsContext";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@radix-ui/react-label";
 import {
@@ -89,11 +90,13 @@ const Camera: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [overlayEnabled, setOverlayEnabled] = useState(true);
+  const sessionStartRef = useRef(Date.now());
 
   // ── Browser-native emotion detection (face-api.js) ────────────────────────
   const emotionState = useFaceEmotion(videoRef, 1200);
   const { emotion, label: emotionLabel, color: badgeColor, confidence: emotionConfidence,
           allScores, modelReady: emotionModelReady } = emotionState;
+  const { addSample } = useMetrics();
 
   useCamera(videoRef);
 
@@ -110,6 +113,32 @@ const Camera: React.FC = () => {
     notFacingRef,
     hasBadPostureRef,
   } = useMediapipe(videoRef, canvasRef, overlayEnabled);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      addSample({
+        timestamp: Math.round((Date.now() - sessionStartRef.current) / 1000),
+        handVisible: Boolean(isHandOnScreenRef.current),
+        lookingAway: Boolean(notFacingRef.current),
+        badPosture: Boolean(hasBadPostureRef.current),
+        faceVisible: Boolean(facePresence),
+        emotion,
+        emotionConfidence,
+        allEmotionScores: allScores,
+      });
+    }, 5000);
+
+    return () => clearInterval(timer);
+  }, [
+    addSample,
+    allScores,
+    emotion,
+    emotionConfidence,
+    facePresence,
+    hasBadPostureRef,
+    isHandOnScreenRef,
+    notFacingRef,
+  ]);
 
   return (
     <div

@@ -1,8 +1,5 @@
 "use client";
-import { interview_sessions } from '@/utils/schema';
-import { eq } from 'drizzle-orm';
 import React, { useEffect } from 'react';
-import {db} from 'utils/db';
 import QuestionsList from './_components/QuestionsList';
 import LiveInterviewEngine from './_components/LiveInterviewEngine';
 import { MetricsProvider } from '@/context/MetricsContext';
@@ -25,21 +22,19 @@ function StartInterview({params}) {
     const dbdata = async () => {
         try {
           console.log("Interview ID:", params.interviewid);
-          const result = await db
-            .select()
-            .from(interview_sessions)
-            .where(eq(interview_sessions.mockId, params.interviewid));
+          const result = await fetch(`/api/interviews/${params.interviewid}`);
+          const data = await result.json();
           
-          if (result.length === 0) {
+          if (!data.interview) {
             console.error("No interview data found for the given interview ID:", params.interviewid);
             return;
           }
           
-          console.log("Interview Data:", result);
+          console.log("Interview Data:", data.interview);
           
-          const questions = JSON.parse(result[0].generatedQuestions);
+          const questions = JSON.parse(data.interview.generatedQuestions);
           setMockinterviewquestions(questions);
-          setInterviewdata(result[0]);
+          setInterviewdata(data.interview);
           
         } catch (error) {
           console.error("Error fetching interview details:", error);

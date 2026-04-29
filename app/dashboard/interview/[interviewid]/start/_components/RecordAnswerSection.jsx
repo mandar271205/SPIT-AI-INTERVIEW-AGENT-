@@ -5,20 +5,39 @@ import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Mic, MicOff, Loader2, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { chatSession } from '@/utils/Geminimodel';
-import { db } from '@/utils/db';
-import moment from 'moment';
-import { interview_answers } from '@/utils/schema';
+import { chatSession } from '@/utils/llmclient';
 import { useMetrics } from '@/context/MetricsContext';
 
 // Removed react-webcam dynamic import since the external Camera handles video
 
+function extractJsonObject(text) {
+  const cleaned = String(text || '')
+    .trim()
+    .replace(/```json/g, '')
+    .replace(/```/g, '')
+    .replace(/[\u0000-\u001F]+/g, ' ');
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {}
+
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start !== -1 && end > start) {
+    try {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    } catch {}
+  }
+
+  return null;
+}
+
 function RecordAnswerSection({ mockinterviewquestions, activequestionindex, interviewdata, onNextQuestion }) {
   const [userAnswer, setUserAnswer] = useState('');
-  const [userEmail, setUserEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [sttMode, setSttMode] = useState('checking');
   const [webcamError, setWebcamError] = useState('');
 
   const mediaRecorderRef = useRef(null);
@@ -28,15 +47,11 @@ function RecordAnswerSection({ mockinterviewquestions, activequestionindex, inte
   const { metrics } = useMetrics();
   const [startMetrics, setStartMetrics] = useState(null);
 
-  // Get user email from cookies
   useEffect(() => {
-    const getCookie = (name) => {
-      const value = `; ${document.cookie}`;
-      const parts = value.split(`; ${name}=`);
-      if (parts.length === 2) return parts.pop().split(';').shift();
-    };
-    const email = getCookie('user_email');
-    if (email) setUserEmail(decodeURIComponent(email));
+    fetch('/api/transcribe')
+      .then((res) => res.json())
+      .then((data) => setSttMode(data.available ? 'whisper' : 'manual'))
+      .catch(() => setSttMode('manual'));
   }, []);
 
   // ─── Recording Controls ────────────────────────────────────────────────────
@@ -155,44 +170,44 @@ function RecordAnswerSection({ mockinterviewquestions, activequestionindex, inte
       const qBadPosture = metrics.badPostureDetectionCounter - (startMetrics?.badPostureDetectionCounter || 0);
       const qNotFacing = metrics.notFacingCounter - (startMetrics?.notFacingCounter || 0);
 
-      const feedbackPrompt = `You are a professional interviewer. Evaluate the following interview answer strictly and return ONLY valid JSON, no markdown, no explanation.
+      const feedbackPrompt = `Return ONLY valid minified JSON.
 
 Question: ${mockinterviewquestions[activequestionindex]?.question}
 Candidate Answer: ${userAnswer}
-Behavioral Analytics during answer: Bad Posture warnings: ${qBadPosture}, Eye contact lost warnings: ${qNotFacing}.
+Ideal Answer: ${mockinterviewquestions[activequestionindex]?.answer}
+Behavior: badPostureWarnings=${qBadPosture}, eyeContactLostWarnings=${qNotFacing}.
 
-Evaluate the answer technically, but ALSO include 1-2 lines of feedback about their body language based on the Behavioral Analytics provided.
-Return ONLY this JSON:
-{"rating": <number 1-10>, "feedback": "<detailed constructive technical and behavioral feedback>"}`;
+Schema:
+{"rating":number,"feedback":"2-3 short sentences covering technical quality and body language."}`;
 
-      const result = await chatSession.sendMessage(feedbackPrompt);
+      const result = await chatSession.sendMessage(feedbackPrompt, {
+        maxTokens: 350,
+        temperature: 0.2,
+        topP: 0.7,
+      });
       let responseText = await result.response.text();
-
-      // Sanitize
-      responseText = responseText
-        .trim()
-        .replace(/```json/g, '')
-        .replace(/```/g, '')
-        .replace(/[\u0000-\u001F]+/g, ' ');
-
-      let jsonResponse;
-      try {
-        jsonResponse = JSON.parse(responseText);
-      } catch {
-        toast.error('Error parsing AI feedback. Please try again.');
+      const jsonResponse = extractJsonObject(responseText);
+      if (!jsonResponse) {
+        toast.error('AI feedback was not valid JSON. Please submit again.');
         setLoading(false);
         return;
       }
 
-      await db.insert(interview_answers).values({
-        sessionId: String(interviewdata.mockId),
-        question: String(mockinterviewquestions[activequestionindex]?.question),
-        correctAnswer: String(mockinterviewquestions[activequestionindex]?.answer),
-        userAnswer: String(userAnswer),
-        feedback: String(jsonResponse?.feedback),
-        rating: Number(jsonResponse?.rating),
-        userEmail: String(userEmail || 'anonymous'),
+      const saveRes = await fetch(`/api/interviews/${interviewdata.mockId}/answers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: mockinterviewquestions[activequestionindex]?.question,
+          correctAnswer: mockinterviewquestions[activequestionindex]?.answer,
+          userAnswer,
+          feedback: jsonResponse?.feedback,
+          rating: jsonResponse?.rating,
+        }),
       });
+      if (!saveRes.ok) {
+        const data = await saveRes.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to save answer');
+      }
 
       toast.success('Answer submitted! Click Next Question to continue.');
       setUserAnswer('');
@@ -220,6 +235,14 @@ Return ONLY this JSON:
       {/* Controls */}
       <div className="w-full max-w-lg flex flex-col items-center gap-4 mt-8">
         {/* Record Button */}
+        <div className={`w-full text-xs font-bold rounded-xl px-3 py-2 border ${sttMode === 'whisper' ? 'bg-green-50 border-green-100 text-green-700' : sttMode === 'checking' ? 'bg-blue-50 border-blue-100 text-blue-700' : 'bg-amber-50 border-amber-100 text-amber-700'}`}>
+          {sttMode === 'whisper'
+            ? 'Using Whisper AI transcription'
+            : sttMode === 'checking'
+              ? 'Checking transcription service...'
+              : 'Whisper unavailable. You can still type your answer manually.'}
+        </div>
+
         <Button
           variant="outline"
           className={`w-full flex items-center gap-3 text-base font-semibold py-6 border-2 transition-all rounded-xl ${

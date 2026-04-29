@@ -44,9 +44,9 @@ function Header() {
                         Questions
                     </li>
                 </Link>
-                <Link href={"/dashboard/ats-checker"}>
-                    <li className={`text-sm font-medium transition-colors hover:text-blue-600 cursor-pointer ${path == '/dashboard/ats-checker' ? 'text-blue-600 font-bold' : 'text-gray-600'}`}>
-                        ATS Checker
+                <Link href={"/dashboard/progress"}>
+                    <li className={`text-sm font-medium transition-colors hover:text-blue-600 cursor-pointer ${path == '/dashboard/progress' ? 'text-blue-600 font-bold' : 'text-gray-600'}`}>
+                        Progress
                     </li>
                 </Link>
                 <Link href={"/dashboard/user-profile"}>

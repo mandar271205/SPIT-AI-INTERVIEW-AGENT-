@@ -2,7 +2,7 @@
 
 import React from 'react';
 import dynamic from 'next/dynamic';
-const Camera = dynamic(() => import('@/components/Camera/Camera'), { ssr: false });
+const CameraBoundary = dynamic(() => import('@/components/Camera/CameraBoundary'), { ssr: false });
 const RecordAnswerSection = dynamic(() => import('./RecordAnswerSection'), { ssr: false });
 const LiveInterviewEngine = ({ mockinterviewquestions, activequestionindex, interviewdata, onNextQuestion }) => {
   const [userEmail, setUserEmail] = React.useState('');
@@ -21,7 +21,7 @@ const LiveInterviewEngine = ({ mockinterviewquestions, activequestionindex, inte
     <div className="flex flex-col gap-6 w-full rounded-2xl bg-black border border-slate-800 shadow-2xl overflow-hidden">
       {/* Top: The MediaPipe Camera */}
       <div className="w-full bg-slate-900 border-b border-slate-800">
-        <Camera />
+        <CameraBoundary />
       </div>
       
       {/* Bottom: The Record Answer Section (Transcription & Audio) */}

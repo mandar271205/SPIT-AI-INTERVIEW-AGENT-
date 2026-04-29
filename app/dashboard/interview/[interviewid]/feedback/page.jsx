@@ -1,18 +1,176 @@
 "use client";
-import { db } from '@/utils/db';
-import { interview_answers, session_metrics } from '@/utils/schema';
-import { eq } from 'drizzle-orm';
 import React, { useEffect, useState } from 'react';
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { ChevronDown, Download } from 'lucide-react';
+import { Activity, ChevronDown, Download, Eye, Hand } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import html2pdf from 'html2pdf.js';
+import FeedbackChat from './_components/FeedbackChat';
+
+function parseMetricSamples(metrics) {
+  if (!metrics?.samplesJson) return [];
+  try {
+    const parsed = JSON.parse(metrics.samplesJson);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function aggregateSamplesByMinute(samples) {
+  const buckets = new Map();
+
+  samples.forEach((sample) => {
+    const minute = Math.floor((Number(sample.timestamp) || 0) / 60);
+    const bucket = buckets.get(minute) || {
+      minute,
+      total: 0,
+      eyeGood: 0,
+      postureGood: 0,
+      handVisible: 0,
+      emotions: {},
+      confidence: 0,
+    };
+
+    bucket.total += 1;
+    if (!sample.lookingAway && sample.faceVisible !== false) bucket.eyeGood += 1;
+    if (!sample.badPosture) bucket.postureGood += 1;
+    if (sample.handVisible) bucket.handVisible += 1;
+    bucket.confidence += Number(sample.emotionConfidence) || 0;
+    const emotion = sample.emotion || 'neutral';
+    bucket.emotions[emotion] = (bucket.emotions[emotion] || 0) + 1;
+    buckets.set(minute, bucket);
+  });
+
+  return Array.from(buckets.values()).map((bucket) => {
+    const dominantEmotion = Object.entries(bucket.emotions)
+      .sort((a, b) => b[1] - a[1])[0]?.[0] || 'neutral';
+
+    return {
+      minute: bucket.minute,
+      eyeContact: Math.round((bucket.eyeGood / bucket.total) * 100),
+      posture: Math.round((bucket.postureGood / bucket.total) * 100),
+      gestures: bucket.handVisible,
+      dominantEmotion,
+      emotionConfidence: Math.round((bucket.confidence / bucket.total) * 100),
+    };
+  });
+}
+
+function ScoreGauge({ label, value, icon: Icon, tone = 'blue' }) {
+  const safeValue = Math.max(0, Math.min(100, Number(value) || 0));
+  const colorClass = {
+    blue: 'text-blue-700 bg-blue-50 border-blue-100',
+    green: 'text-green-700 bg-green-50 border-green-100',
+    amber: 'text-amber-700 bg-amber-50 border-amber-100',
+    red: 'text-red-700 bg-red-50 border-red-100',
+  }[tone] || 'text-blue-700 bg-blue-50 border-blue-100';
+
+  return (
+    <div className={`rounded-2xl border p-5 ${colorClass}`}>
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <p className="text-xs font-black uppercase tracking-wide opacity-70">{label}</p>
+          <p className="text-4xl font-black mt-1">{safeValue}%</p>
+        </div>
+        <Icon className="w-7 h-7 opacity-80" />
+      </div>
+      <div className="h-3 rounded-full bg-white/70 overflow-hidden">
+        <div className="h-full rounded-full bg-current" style={{ width: `${Math.max(4, safeValue)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function TimelineBar({ label, value, detail, tone = 'blue' }) {
+  const safeValue = Math.max(0, Math.min(100, Number(value) || 0));
+  const barClass = {
+    blue: 'bg-blue-600',
+    green: 'bg-green-600',
+    amber: 'bg-amber-500',
+    red: 'bg-red-600',
+  }[tone] || 'bg-blue-600';
+
+  return (
+    <div className="rounded-xl bg-gray-50 border border-gray-100 p-4">
+      <div className="flex items-center justify-between gap-3 mb-2">
+        <div>
+          <p className="text-sm font-black text-gray-900">{label}</p>
+          {detail && <p className="text-xs font-semibold text-gray-500 mt-0.5">{detail}</p>}
+        </div>
+        <span className="text-sm font-black text-gray-700">{safeValue}%</span>
+      </div>
+      <div className="h-3 rounded-full bg-white border border-gray-100 overflow-hidden">
+        <div className={`h-full rounded-full ${barClass}`} style={{ width: `${Math.max(4, safeValue)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function BodyLanguageReport({ metrics }) {
+  if (!metrics) {
+    return (
+      <div className="border border-gray-100 rounded-2xl p-6 bg-gray-50 flex items-center justify-center text-gray-400 font-medium">
+        Body language metrics not recorded.
+      </div>
+    );
+  }
+
+  const samples = parseMetricSamples(metrics);
+  const timeline = aggregateSamplesByMinute(samples);
+  const postureScore = Math.max(0, 100 - (Number(metrics.badPostureCount) || 0) * 12);
+  const gestureScore = Math.max(0, 100 - Math.abs((Number(metrics.handGestureCount) || 0) - 8) * 5);
+
+  return (
+    <section className="border border-gray-100 rounded-2xl p-6 bg-white shadow-sm mb-10">
+      <div className="flex items-center gap-3 mb-6">
+        <div className="p-2 bg-blue-50 rounded-lg text-blue-600">
+          <Activity className="w-5 h-5" />
+        </div>
+        <div>
+          <h3 className="text-xl font-extrabold text-gray-900">Body Language Report</h3>
+          <p className="text-sm text-gray-500 font-medium">Eye contact, posture, expressions, and gestures across the session.</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+        <ScoreGauge label="Eye Contact" value={metrics.eyeContactScore} icon={Eye} tone={Number(metrics.eyeContactScore) >= 70 ? 'green' : 'amber'} />
+        <ScoreGauge label="Posture" value={postureScore} icon={Activity} tone={postureScore >= 70 ? 'green' : 'red'} />
+        <ScoreGauge label="Gesture Balance" value={gestureScore} icon={Hand} tone={gestureScore >= 70 ? 'green' : 'amber'} />
+        <div className="rounded-2xl border border-blue-100 bg-blue-50 p-5 text-blue-700">
+          <p className="text-xs font-black uppercase tracking-wide opacity-70">Hand Gestures</p>
+          <p className="text-4xl font-black mt-1">{metrics.handGestureCount || 0}</p>
+          <p className="text-sm font-semibold mt-2">Total detected gesture moments</p>
+        </div>
+      </div>
+
+      {timeline.length ? (
+        <div>
+          <h4 className="font-black text-gray-900 mb-3">Per-Minute Timeline</h4>
+          <div className="space-y-3">
+            {timeline.map((bucket) => (
+              <div key={bucket.minute} className="grid grid-cols-1 lg:grid-cols-4 gap-3">
+                <TimelineBar label={`Minute ${bucket.minute + 1}`} detail="Eye contact" value={bucket.eyeContact} tone={bucket.eyeContact >= 70 ? 'green' : 'amber'} />
+                <TimelineBar label={`Minute ${bucket.minute + 1}`} detail="Good posture" value={bucket.posture} tone={bucket.posture >= 70 ? 'green' : 'red'} />
+                <TimelineBar label={`Minute ${bucket.minute + 1}`} detail={`${bucket.gestures} gesture samples`} value={Math.min(100, bucket.gestures * 20)} tone="blue" />
+                <TimelineBar label={bucket.dominantEmotion} detail="Dominant expression" value={bucket.emotionConfidence} tone="blue" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 p-5 text-sm font-semibold text-gray-500">
+          Detailed timeline samples were not available for this session. New interviews will include per-minute timelines.
+        </div>
+      )}
+    </section>
+  );
+}
 
 function Feedback({ params }) {
   const [feedbackData, setFeedbackData] = useState([]);
@@ -50,34 +208,28 @@ function Feedback({ params }) {
   };
 
   const GetInterviewData = async () => {
-    const result = await db.select()
-      .from(interview_answers)
-      .where(eq(interview_answers.sessionId, params.interviewid))
-      .orderBy(interview_answers.id);
+    const [answersRes, metricsRes, sessionRes] = await Promise.all([
+      fetch(`/api/interviews/${params.interviewid}/answers`),
+      fetch(`/api/interviews/${params.interviewid}/metrics`),
+      fetch(`/api/interviews/${params.interviewid}`),
+    ]);
+    const answersJson = await answersRes.json();
+    const metricsJson = await metricsRes.json();
+    const sessionJson = await sessionRes.json();
 
+    const result = answersJson.answers || [];
     console.log(result);
     setFeedbackData(result);
     calculateAverageRating(result);
 
-    const metricsResult = await db.select()
-      .from(session_metrics)
-      .where(eq(session_metrics.sessionId, params.interviewid));
-      
-    const sessionMet = metricsResult.length > 0 ? metricsResult[0] : null;
+    const sessionMet = metricsJson.metrics || null;
     if (sessionMet) {
       setSessionMetrics(sessionMet);
     }
     
     // Call update roadmap directly so we have all data
     if (result.length > 0 && !roadmapUpdated) {
-      // Also get session info if needed, but we don't fetch it here yet. Let's fetch it:
-      const { interview_sessions } = await import('@/utils/schema');
-      const sessionRes = await db.select()
-        .from(interview_sessions)
-        .where(eq(interview_sessions.mockId, params.interviewid));
-      const sessionInfo = sessionRes.length > 0 ? sessionRes[0] : null;
-
-      updateRoadmap(result, sessionMet, sessionInfo);
+      updateRoadmap(result, sessionMet, sessionJson.interview || null);
     }
   };
 
@@ -136,39 +288,17 @@ function Feedback({ params }) {
                   {averageRating}<span className="text-2xl text-blue-400 font-bold">/10</span>
                 </div>
               </div>
-              
-              {sessionMetrics ? (
-                <div className="border border-gray-100 rounded-2xl p-6 bg-white shadow-sm flex flex-col justify-center">
-                  <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
-                    Body Language Analytics
-                  </h3>
-                  <div className="grid grid-cols-3 gap-4">
-                    <div className="text-center">
-                      <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Eye Contact</p>
-                      <p className={`text-xl font-black ${sessionMetrics.eyeContactScore > 70 ? 'text-green-600' : 'text-amber-500'}`}>
-                        {sessionMetrics.eyeContactScore}%
-                      </p>
-                    </div>
-                    <div className="text-center border-l border-r border-gray-100">
-                      <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Gestures</p>
-                      <p className="text-xl font-black text-blue-600">
-                        {sessionMetrics.handGestureCount}
-                      </p>
-                    </div>
-                    <div className="text-center">
-                      <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Bad Posture</p>
-                      <p className={`text-xl font-black ${sessionMetrics.badPostureCount === 0 ? 'text-green-600' : 'text-red-500'}`}>
-                        {sessionMetrics.badPostureCount}
-                      </p>
-                    </div>
-                  </div>
+
+              <div className="border border-gray-100 rounded-2xl p-6 bg-white shadow-sm flex flex-col justify-center">
+                <p className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2">Feedback Items</p>
+                <div className="text-6xl font-black text-gray-900">
+                  {feedbackData.length}
                 </div>
-              ) : (
-                <div className="border border-gray-100 rounded-2xl p-6 bg-gray-50 flex items-center justify-center text-gray-400 font-medium">
-                  Body language metrics not recorded.
-                </div>
-              )}
+                <p className="text-sm text-gray-500 font-semibold mt-2">Question-level answer reviews</p>
+              </div>
             </div>
+
+            <BodyLanguageReport metrics={sessionMetrics} />
 
             <div className="mb-6">
               <h3 className="text-xl font-bold text-gray-900 mb-2">Detailed Response Analysis</h3>
@@ -204,6 +334,7 @@ function Feedback({ params }) {
                       <strong className="text-blue-900 block mb-1 text-sm uppercase tracking-wider">Actionable Feedback</strong>
                       <p className="text-blue-800 leading-relaxed font-medium">{data.feedback}</p>
                     </div>
+                    <FeedbackChat item={data} />
                   </div>
                 </CollapsibleContent>
               </Collapsible>

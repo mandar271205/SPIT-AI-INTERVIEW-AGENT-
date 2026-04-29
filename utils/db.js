@@ -1,5 +1,16 @@
-import { neon } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-http';
+import postgres from 'postgres';
+import { drizzle } from 'drizzle-orm/postgres-js';
 import * as schema from './schema';
-const sql = neon(process.env.NEXT_PUBLIC_DRIZZLE_DB_URL);
-export const db = drizzle(sql,{schema});
+
+const connectionString = process.env.DATABASE_URL || process.env.DRIZZLE_DB_URL;
+
+if (!connectionString) {
+  throw new Error('DATABASE_URL is not configured');
+}
+
+const client = postgres(connectionString, {
+  ssl: 'require',
+  prepare: false,
+});
+
+export const db = drizzle(client, { schema });

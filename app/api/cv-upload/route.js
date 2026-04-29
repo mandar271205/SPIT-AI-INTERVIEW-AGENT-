@@ -1,7 +1,8 @@
+export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { db } from '../../../utils/db';
-import { cv_uploads, preparation_planner } from '../../../utils/schema';
-import { chatSession } from '../../../utils/Geminimodel';
+import { cv_uploads, planner_tasks, preparation_planner } from '../../../utils/schema';
+import { chatSession } from '../../../utils/llmclient';
 import { eq } from 'drizzle-orm';
 
 /** Read the user email from the cookie set at sign-in. */
@@ -29,7 +30,8 @@ export async function POST(req) {
     1. "extractedSkills": Array of technical and soft skills.
     2. "extractedProjects": Array of brief project descriptions.
     3. "targetRoles": Array of likely job titles this CV fits.
-    4. "planner": A 2-to-4 week preparation plan for tech interviews based on this CV. Outline topics to study and practice. Include a "readinessBaseline" score out of 100 based on the strength of the CV.
+    4. "planner": Object with "readinessBaseline" score out of 100 and "weeks" array.
+    5. Each planner week must include "week" and "tasks"; each task must include "day", "task", and "topic".
     
     Ensure output is ONLY valid JSON.
     
@@ -74,6 +76,29 @@ export async function POST(req) {
         readinessBaseline: analysis.planner?.readinessBaseline || 50,
       }).returning({ id: preparation_planner.id });
       plannerId = result[0].id;
+    }
+
+    const weeks = Array.isArray(analysis.planner?.weeks) ? analysis.planner.weeks : [];
+    const tasks = weeks.flatMap((weekBlock, weekIndex) => {
+      const weekNumber = Number(weekBlock.week || weekIndex + 1);
+      const weekTasks = Array.isArray(weekBlock.tasks) ? weekBlock.tasks : [];
+      return weekTasks.map((task, taskIndex) => ({
+        userEmail,
+        week: weekNumber,
+        day: Number(task.day || taskIndex + 1),
+        task: String(task.task || task.title || task),
+        topic: String(task.topic || 'General'),
+        sourcePlannerId: plannerId,
+        status: 'pending',
+      })).filter((task) => task.task.trim().length > 0);
+    });
+
+    if (tasks.length > 0) {
+      const existingTasks = await db.select().from(planner_tasks).where(eq(planner_tasks.userEmail, userEmail));
+      for (const existingTask of existingTasks) {
+        await db.delete(planner_tasks).where(eq(planner_tasks.id, existingTask.id));
+      }
+      await db.insert(planner_tasks).values(tasks);
     }
 
     return NextResponse.json({ success: true, cvId: cvUploadResult[0].id, plannerId });

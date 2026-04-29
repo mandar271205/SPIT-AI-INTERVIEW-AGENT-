@@ -1,7 +1,8 @@
+export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { db } from '../../../../utils/db';
 import { improvement_roadmap } from '../../../../utils/schema';
-import { chatSession } from '../../../../utils/Geminimodel';
+import { chatSession } from '../../../../utils/llmclient';
 
 /** Read the user email from the cookie set at sign-in. */
 function getUserEmail(req) {

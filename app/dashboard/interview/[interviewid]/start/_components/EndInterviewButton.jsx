@@ -3,8 +3,6 @@ import React, { useState } from 'react';
 import { useMetrics } from '@/context/MetricsContext';
 import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';
-import { db } from '@/utils/db';
-import { session_metrics } from '@/utils/schema';
 import { toast } from 'sonner';
 
 export default function EndInterviewButton({ mockId }) {
@@ -19,12 +17,17 @@ export default function EndInterviewButton({ mockId }) {
       // Basic heuristic for eye contact score if not perfectly tracked by duration
       const eyeScore = Math.max(0, 100 - (metrics.notFacingCounter * 5));
       
-      await db.insert(session_metrics).values({
-        sessionId: mockId,
+      const res = await fetch(`/api/interviews/${mockId}/metrics`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
         eyeContactScore: eyeScore,
         handGestureCount: metrics.handDetectionCounter,
         badPostureCount: metrics.badPostureDetectionCounter,
+        samplesJson: JSON.stringify(metrics.samples || []),
+        }),
       });
+      if (!res.ok) throw new Error('Failed to save metrics');
       router.push(`/dashboard/interview/${mockId}/feedback`);
     } catch (e) {
       console.error(e);

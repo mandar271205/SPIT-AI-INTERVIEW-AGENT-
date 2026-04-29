@@ -21,6 +21,7 @@ export const useMediapipe = (
   const [handPresence, setHandPresence] = useState(false);
   const [facePresence, setFacePresence] = useState(false);
   const [posePresence, setPosePresence] = useState(false);
+  const [detectorReady, setDetectorReady] = useState(false);
 
   // Analytics states (counters, durations)
   const [handDetectionCounter, setHandDetectionCounter] = useState(0);
@@ -72,12 +73,18 @@ export const useMediapipe = (
     let animationFrameId: number;
 
     const setupDetectors = async () => {
-      const vision = await FilesetResolver.forVisionTasks(
-        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
-      );
-      handDetectorRef.current = await initializeHandDetection(vision);
-      faceDetectorRef.current = await initializeFaceDetection(vision);
-      poseDetectorRef.current = await initializePoseDetection(vision);
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+        );
+        handDetectorRef.current = await initializeHandDetection(vision);
+        faceDetectorRef.current = await initializeFaceDetection(vision);
+        poseDetectorRef.current = await initializePoseDetection(vision);
+        setDetectorReady(true);
+      } catch (error) {
+        console.error("MediaPipe failed to initialize:", error);
+        setDetectorReady(false);
+      }
     };
 
     const detect = () => {
@@ -185,9 +192,7 @@ export const useMediapipe = (
       animationFrameId = requestAnimationFrame(detect);
     };
 
-    setupDetectors().then(() => {
-      detect();
-    });
+    setupDetectors().then(() => detect());
 
     return () => {
       cancelAnimationFrame(animationFrameId);

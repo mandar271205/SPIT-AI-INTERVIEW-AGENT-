@@ -1,8 +1,5 @@
 "use client";
-import { interview_sessions } from '@/utils/schema';
-import { eq } from 'drizzle-orm';
 import React, { useEffect } from 'react';
-import { db } from '@/utils/db';    
 import Webcam from 'react-webcam';
 import { Lightbulb, WebcamIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -19,12 +16,9 @@ function Interview({ params }) {
 
   const interviewDetails = async () => {
     try {
-      const result = await db
-        .select()
-        .from(interview_sessions)
-        .where(eq(interview_sessions.mockId, params.interviewid));
-      console.log(result);
-      setInterviewdata(result[0]);
+      const result = await fetch(`/api/interviews/${params.interviewid}`);
+      const data = await result.json();
+      setInterviewdata(data.interview);
     } catch (error) {
       console.error("Error fetching interview details:", error);
     }

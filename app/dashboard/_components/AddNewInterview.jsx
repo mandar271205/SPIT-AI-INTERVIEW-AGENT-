@@ -10,12 +10,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from "@/components/ui/textarea";
-import { chatSession } from "utils/Geminimodel";
+import { chatSession } from "utils/llmclient";
 import { LoaderCircle, Plus, X, ChevronDown } from 'lucide-react';
-import { db } from 'utils/db';
-import { v4 as uuidv4 } from 'uuid';
-import { interview_sessions } from '@/utils/schema';
-import moment from 'moment';
 import { useRouter } from 'next/navigation';
 import CompanySelector from './CompanySelector';
 
@@ -57,7 +53,7 @@ function repairTruncatedJson(raw) {
     return results;
 }
 
-function AddNewInterview() {
+function AddNewInterview({ trigger = "card" }) {
     const [openDialog, setOpenDialog] = React.useState(false);
     const [jobRole, setJobRole] = React.useState("");
     const [customRole, setCustomRole] = React.useState("");
@@ -70,6 +66,7 @@ function AddNewInterview() {
     const [selectedCompanies, setSelectedCompanies] = React.useState([]);
     const [interviewMode, setInterviewMode] = React.useState("company-specific");
     const [weakAreas, setWeakAreas] = React.useState("");
+    const [resumeContext, setResumeContext] = React.useState("");
     const Router = useRouter();
 
     React.useEffect(() => {
@@ -85,6 +82,11 @@ function AddNewInterview() {
             if (data.items) {
               setWeakAreas(data.items.map(i => i.topic).join(', '));
             }
+        }).catch(() => {});
+
+        fetch('/api/profile').then(res => res.json()).then(data => {
+            const latestCv = data.cvUploads?.[0]?.cvText;
+            if (latestCv) setResumeContext(latestCv.slice(0, 6000));
         }).catch(() => {});
     }, []);
 
@@ -136,6 +138,9 @@ function AddNewInterview() {
         }
         if (weakAreas) {
             extraInstructions += `\n8. ADAPTIVE WEAKNESS FOCUS: The user has previously struggled with these weak areas: ${weakAreas}. Prioritize these topics and ask deeper questions on them.`;
+        }
+        if (resumeContext) {
+            extraInstructions += `\n9. RESUME-AWARE MODE: Use the resume snapshot below to ask questions about shallow skills, missing proof, unclear project ownership, and role gaps. Do not reveal private resume text verbatim.\nResume Snapshot:\n${resumeContext}`;
         }
 
         return `You are an expert technical interviewer hiring for ${finalRole} roles.
@@ -200,18 +205,26 @@ Return exactly ${questionCount} items.`;
             }
 
             const techStackSummary = techTags.join(", ");
-            const output = await db.insert(interview_sessions).values({
-                mockId: uuidv4(),
-                generatedQuestions: JSON.stringify(jsonResponse),
-                jobPosition: finalRole,
-                jobDescription: techStackSummary,
-                jobExperience: experience,
-                createdBy: userEmail,
-                createdAt: moment().format('YYYY-MM-DD HH:mm:ss'),
-            }).returning({ mockId: interview_sessions.mockId });
+            const saveRes = await fetch('/api/interviews', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    generatedQuestions: jsonResponse,
+                    jobPosition: finalRole,
+                    jobDescription: techStackSummary,
+                    jobExperience: experience,
+                    resumeSnapshot: resumeContext,
+                    targetCompany: selectedCompanies.join(', '),
+                    roundType: interviewMode,
+                }),
+            });
+            const output = await saveRes.json();
+            if (!saveRes.ok || !output.mockId) {
+                throw new Error(output.error || "Failed to save interview session");
+            }
 
             setOpenDialog(false);
-            Router.push(`/dashboard/interview/${output[0].mockId}`);
+            Router.push(`/dashboard/interview/${output.mockId}`);
         } catch (error) {
             console.error("Error generating questions:", error);
             alert(`Error: ${error.message || "Failed to generate questions. Please try again."}`);
@@ -222,14 +235,24 @@ Return exactly ${questionCount} items.`;
 
     return (
         <div>
-            <div
-                className='p-10 border rounded-lg bg-secondary hover:scale-105 hover:shadow-md cursor-pointer transition-all'
-                onClick={() => setOpenDialog(true)}
-            >
-                <h2 className='text-lg text-center flex items-center justify-center gap-2'>
-                    <Plus className="w-5 h-5" /> Add new
-                </h2>
-            </div>
+            {trigger === "button" ? (
+                <Button
+                    type="button"
+                    className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                    onClick={() => setOpenDialog(true)}
+                >
+                    <Plus className="w-4 h-4 mr-2" /> Create Interview
+                </Button>
+            ) : (
+                <div
+                    className='p-10 border rounded-lg bg-secondary hover:scale-105 hover:shadow-md cursor-pointer transition-all'
+                    onClick={() => setOpenDialog(true)}
+                >
+                    <h2 className='text-lg text-center flex items-center justify-center gap-2'>
+                        <Plus className="w-5 h-5" /> Add new
+                    </h2>
+                </div>
+            )}
 
             <Dialog open={openDialog} onOpenChange={setOpenDialog}>
                 <DialogContent className="bg-white max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -334,6 +357,7 @@ Return exactly ${questionCount} items.`;
                                 <span className="font-semibold">{finalRole}</span> with{' '}
                                 <span className="font-semibold">{experience} year(s)</span> experience in{' '}
                                 <span className="font-semibold">{techTags.slice(0,4).join(', ')}{techTags.length > 4 ? ` +${techTags.length - 4} more` : ''}</span>
+                                {resumeContext && <span className="block mt-1 font-semibold">Resume-aware mode is active from your latest CV.</span>}
                             </div>
                         )}
                         

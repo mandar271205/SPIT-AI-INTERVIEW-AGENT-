@@ -4,6 +4,19 @@ import { NextResponse } from 'next/server';
  * Proxy route: receives audio blob from browser → forwards to faster-whisper Python server
  * Python server runs on http://localhost:8000
  */
+export async function GET() {
+  try {
+    const res = await fetch('http://localhost:8000/', { cache: 'no-store' });
+    if (!res.ok) {
+      return NextResponse.json({ available: false, mode: 'browser' });
+    }
+    const data = await res.json().catch(() => ({}));
+    return NextResponse.json({ available: true, mode: 'whisper', model: data.model || 'faster-whisper' });
+  } catch {
+    return NextResponse.json({ available: false, mode: 'browser' });
+  }
+}
+
 export async function POST(request) {
   try {
     const formData = await request.formData();

@@ -1,19 +1,14 @@
+export const dynamic = 'force-dynamic';
 import { db } from '@/utils/db';
 import { usersTable } from '@/utils/schema';
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-
-function hashPassword(password) {
-  return crypto
-    .createHash('sha256')
-    .update(password + 'IPSUM_SALT')
-    .digest('hex');
-}
+import { hashPassword } from '@/utils/auth';
 
 export async function POST(request) {
   try {
-    const { email, password, action } = await request.json();
+    const { email, password, action, name, username } = await request.json();
 
     if (!email || !password) {
       return NextResponse.json(
@@ -45,6 +40,8 @@ export async function POST(request) {
         const newUser = await db
           .insert(usersTable)
           .values({
+            name: name || null,
+            username: username || null,
             email,
             password: hashedPassword,
             createdAt: new Date().toISOString(),

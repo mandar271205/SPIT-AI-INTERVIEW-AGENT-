@@ -1,7 +1,4 @@
 "use client";
-import { db } from '@/utils/db';
-import { interview_sessions } from '@/utils/schema';
-import { desc, eq } from 'drizzle-orm';
 import React, { useEffect } from 'react'
 import InterviewcardList from './InterviewcardList';
 
@@ -28,14 +25,9 @@ function InterviewList() {
      }, [userEmail]) 
 
     const GetInterviewList = async () => {
-        const response = await db.select()
-        .from(interview_sessions)
-        .where(eq(interview_sessions.createdBy, userEmail))
-        .orderBy(desc(interview_sessions.id));
-
-        console.log(response);
-
-        setInterviewList(response);
+        const response = await fetch('/api/interviews');
+        const data = await response.json();
+        setInterviewList(data.interviews || []);
     }
   return (
     <div className="mt-10">

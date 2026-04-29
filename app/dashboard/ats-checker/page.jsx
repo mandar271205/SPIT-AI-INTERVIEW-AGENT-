@@ -3,15 +3,170 @@ import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
-import { LoaderCircle, FileText, UploadCloud, Search, MessageSquare } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileText, LoaderCircle, MessageSquare, Search, UploadCloud, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
+
+function getScoreTone(score) {
+  if (score >= 80) return { text: 'text-green-700', bg: 'bg-green-50', border: 'border-green-100', bar: 'bg-green-600', label: 'Strong' };
+  if (score >= 60) return { text: 'text-amber-700', bg: 'bg-amber-50', border: 'border-amber-100', bar: 'bg-amber-500', label: 'Needs polish' };
+  return { text: 'text-red-700', bg: 'bg-red-50', border: 'border-red-100', bar: 'bg-red-600', label: 'Needs work' };
+}
+
+function statusStyles(status) {
+  const key = String(status || '').toLowerCase();
+  if (key === 'present') return { icon: CheckCircle2, className: 'bg-green-50 text-green-700 border-green-100', label: 'Present' };
+  if (key === 'partial') return { icon: AlertCircle, className: 'bg-amber-50 text-amber-700 border-amber-100', label: 'Partial' };
+  return { icon: XCircle, className: 'bg-red-50 text-red-700 border-red-100', label: 'Missing' };
+}
+
+function SectionList({ title, items, tone = 'blue' }) {
+  if (!items?.length) return null;
+
+  const toneClass = {
+    blue: 'bg-blue-50 border-blue-100 text-blue-700',
+    green: 'bg-green-50 border-green-100 text-green-700',
+    amber: 'bg-amber-50 border-amber-100 text-amber-700',
+    red: 'bg-red-50 border-red-100 text-red-700',
+  }[tone] || 'bg-blue-50 border-blue-100 text-blue-700';
+
+  return (
+    <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+      <h4 className="text-lg font-black text-gray-900 mb-4">{title}</h4>
+      <div className="space-y-3">
+        {items.map((item, index) => (
+          <div key={`${title}-${index}`} className={`rounded-xl border px-4 py-3 text-sm font-semibold leading-relaxed ${toneClass}`}>
+            {item}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function KeywordTable({ items }) {
+  if (!items?.length) return null;
+
+  return (
+    <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+      <h4 className="text-lg font-black text-gray-900 mb-4">Keyword Match Table</h4>
+      <div className="space-y-3">
+        {items.map((item, index) => {
+          const status = statusStyles(item.status);
+          const Icon = status.icon;
+          return (
+            <div key={`${item.keyword}-${index}`} className="grid grid-cols-1 md:grid-cols-12 gap-3 rounded-xl bg-gray-50 border border-gray-100 p-4">
+              <div className="md:col-span-3 font-black text-gray-900">{item.keyword}</div>
+              <div className="md:col-span-3">
+                <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-black ${status.className}`}>
+                  <Icon className="w-3.5 h-3.5" /> {status.label}
+                </span>
+              </div>
+              <div className="md:col-span-6 text-sm font-medium text-gray-600">{item.reason}</div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function ScoreBreakdown({ items }) {
+  if (!items?.length) return null;
+
+  return (
+    <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+      <h4 className="text-lg font-black text-gray-900 mb-4">Score Breakdown</h4>
+      <div className="space-y-4">
+        {items.map((item) => {
+          const score = Math.max(0, Math.min(100, Number(item.score) || 0));
+          const tone = getScoreTone(score);
+          return (
+            <div key={item.label}>
+              <div className="flex items-center justify-between gap-3 mb-1">
+                <span className="text-sm font-black text-gray-800">{item.label}</span>
+                <span className={`text-sm font-black ${tone.text}`}>{score}/100</span>
+              </div>
+              <div className="h-3 rounded-full bg-gray-100 overflow-hidden">
+                <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${Math.max(4, score)}%` }} />
+              </div>
+              {item.note && <p className="text-xs font-medium text-gray-500 mt-1">{item.note}</p>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function AnalysisResults({ analysis }) {
+  if (!analysis) return null;
+
+  if (typeof analysis === 'string') {
+    return (
+      <div className="rounded-2xl bg-gray-50 border border-gray-100 p-6 whitespace-pre-wrap text-sm text-gray-700 leading-relaxed font-medium">
+        {analysis}
+      </div>
+    );
+  }
+
+  const atsScore = Math.max(0, Math.min(100, Number(analysis.atsScore) || 0));
+  const matchPercent = Math.max(0, Math.min(100, Number(analysis.matchPercent) || atsScore));
+  const tone = getScoreTone(atsScore);
+
+  return (
+    <div className="space-y-6">
+      <section className={`rounded-2xl border ${tone.border} ${tone.bg} p-6`}>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div className="lg:col-span-4">
+            <p className="text-xs font-black uppercase tracking-wide text-gray-500">ATS Compatibility Score</p>
+            <div className="flex items-end gap-2 mt-2">
+              <span className={`text-6xl font-black ${tone.text}`}>{atsScore}</span>
+              <span className="text-2xl font-black text-gray-500 mb-2">/100</span>
+            </div>
+            <span className={`inline-block mt-3 rounded-full bg-white border ${tone.border} px-3 py-1 text-xs font-black ${tone.text}`}>
+              {tone.label}
+            </span>
+          </div>
+          <div className="lg:col-span-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div className="rounded-xl bg-white border border-gray-100 p-4">
+                <p className="text-xs font-black uppercase text-gray-400">JD Match</p>
+                <p className="text-3xl font-black text-blue-700 mt-1">{matchPercent}%</p>
+              </div>
+              <div className="rounded-xl bg-white border border-gray-100 p-4">
+                <p className="text-xs font-black uppercase text-gray-400">Best Fit Role</p>
+                <p className="text-lg font-black text-gray-900 mt-1">{analysis.bestFitRole || 'Not specified'}</p>
+              </div>
+            </div>
+            <p className="text-sm md:text-base font-semibold text-gray-700 leading-relaxed">{analysis.summary}</p>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <SectionList title="Strengths" items={analysis.strengths} tone="green" />
+        <SectionList title="Priority Fixes" items={analysis.priorityFixes} tone="red" />
+      </div>
+
+      <ScoreBreakdown items={analysis.scoreBreakdown} />
+      <KeywordTable items={analysis.keywordGaps} />
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <SectionList title="Formatting Issues" items={analysis.formattingIssues} tone="amber" />
+        <SectionList title="Tailoring Suggestions" items={analysis.tailoringSuggestions} tone="blue" />
+      </div>
+
+      <SectionList title="Suggested Resume Bullet Rewrites" items={analysis.rewrittenBullets} tone="blue" />
+    </div>
+  );
+}
 
 export default function ATSCheckerPage() {
   const [file, setFile] = useState(null);
   const [jobDescription, setJobDescription] = useState('');
   const [analysisOption, setAnalysisOption] = useState('Quick Scan');
   const [loading, setLoading] = useState(false);
-  const [analysisResult, setAnalysisResult] = useState('');
+  const [analysisResult, setAnalysisResult] = useState(null);
   
   // Q&A State
   const [pdfText, setPdfText] = useState('');
@@ -40,7 +195,7 @@ export default function ATSCheckerPage() {
     }
 
     setLoading(true);
-    setAnalysisResult('');
+    setAnalysisResult(null);
     setQaResult('');
     setPdfText('');
 
@@ -79,11 +234,10 @@ export default function ATSCheckerPage() {
       Question: ${userQuestion}
       
       Resume Text: ${pdfText}
-      Previous Analysis: ${analysisResult}`;
+      Previous Analysis: ${JSON.stringify(analysisResult)}`;
       
-      // We can use the existing gemini proxy or just write a quick local fetch
-      // Re-using the /api/proxy-gemini route
-      const res = await fetch('/api/proxy-gemini', {
+      // Re-use the app's server-side LLM proxy so the API key stays private.
+      const res = await fetch('/api/llm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt })
@@ -196,11 +350,7 @@ export default function ATSCheckerPage() {
               </div>
             )}
 
-            {analysisResult && (
-              <div className="prose prose-blue max-w-none text-gray-700 whitespace-pre-wrap leading-relaxed font-medium">
-                {analysisResult}
-              </div>
-            )}
+            {analysisResult && <AnalysisResults analysis={analysisResult} />}
 
             {/* Q&A Section */}
             {analysisResult && (

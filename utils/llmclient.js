@@ -1,28 +1,31 @@
 /**
- * OpenRouter API wrapper — Google: Gemma 4 26B A4B (free)
- * Exposes the same `chatSession.sendMessage()` interface
- * previously provided by @google/generative-ai.
+ * Small LLM client backed by NVIDIA NIM / Llama 3.1.
  */
 
 const NVIDIA_NIM_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 const MODEL = "meta/llama-3.1-8b-instruct"; // Fast Llama-3.1 8B — ~5-8x faster than 70B
 
 function getApiKey() {
-  return process.env.NEXT_PUBLIC_KEY_GEMINI;
+  return process.env.LLM_API_KEY || process.env.NVIDIA_API_KEY || process.env.NEXT_PUBLIC_KEY_GEMINI;
 }
 
 /**
- * Sends a single message to OpenRouter and returns the text response.
+ * Sends a single message to NVIDIA NIM and returns the text response.
  * @param {string} userMessage
  * @returns {Promise<string>}
  */
-async function sendToOpenRouter(userMessage) {
+async function sendToOpenRouter(userMessage, options = {}) {
   // If called from the browser, proxy through internal API to bypass CORS
   if (typeof window !== "undefined") {
-    const proxyRes = await fetch("/api/proxy-gemini", {
+    const proxyRes = await fetch("/api/llm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: userMessage }),
+      body: JSON.stringify({
+        prompt: userMessage,
+        maxTokens: options.maxTokens,
+        temperature: options.temperature,
+        topP: options.topP,
+      }),
     });
 
     if (!proxyRes.ok) {
@@ -38,7 +41,7 @@ async function sendToOpenRouter(userMessage) {
   const apiKey = getApiKey();
 
   if (!apiKey) {
-    throw new Error("NVIDIA API key not found. Set NEXT_PUBLIC_KEY_GEMINI in .env.local");
+    throw new Error("NVIDIA API key not found. Set LLM_API_KEY in .env.local");
   }
 
   const response = await fetch(NVIDIA_NIM_URL, {
@@ -56,9 +59,9 @@ async function sendToOpenRouter(userMessage) {
           content: userMessage,
         },
       ],
-      temperature: 1,
-      top_p: 0.95,
-      max_tokens: 4096,
+      temperature: options.temperature ?? 0.4,
+      top_p: options.topP ?? 0.8,
+      max_tokens: options.maxTokens ?? 1024,
     }),
   });
 
@@ -75,13 +78,13 @@ async function sendToOpenRouter(userMessage) {
 }
 
 /**
- * chatSession — drop-in replacement for Google GenerativeAI's chatSession.
+ * chatSession — tiny compatibility wrapper used across the app.
  * Usage: const result = await chatSession.sendMessage(prompt);
  *        const text = result.response.text();
  */
 export const chatSession = {
-  sendMessage: async (userMessage) => {
-    const text = await sendToOpenRouter(userMessage);
+  sendMessage: async (userMessage, options = {}) => {
+    const text = await sendToOpenRouter(userMessage, options);
     return {
       response: {
         text: () => text,

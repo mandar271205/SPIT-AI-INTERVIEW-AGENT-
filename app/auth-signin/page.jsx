@@ -1,7 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { signIn } from 'next-auth/react';
 
 export default function SignInPage() {
   const router = useRouter();
@@ -9,6 +11,14 @@ export default function SignInPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleAvailable, setGoogleAvailable] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/auth/providers')
+      .then((res) => res.json())
+      .then((providers) => setGoogleAvailable(Boolean(providers?.google)))
+      .catch(() => setGoogleAvailable(false));
+  }, []);
 
   const handleSignIn = async (e) => {
     e.preventDefault();
@@ -86,6 +96,20 @@ export default function SignInPage() {
             {loading ? 'Signing In...' : 'Sign In'}
           </button>
         </form>
+
+        {googleAvailable && (
+          <button
+            type="button"
+            onClick={() => signIn('google', { callbackUrl: '/auth/oauth-bridge' })}
+            className="mt-4 w-full border border-gray-200 bg-white text-gray-800 py-2 px-4 rounded-md hover:bg-gray-50 font-bold"
+          >
+            Sign in with Google
+          </button>
+        )}
+
+        <Link href="/forgot-password" className="block mt-4 text-center text-sm font-bold text-blue-600 hover:underline">
+          Forgot password?
+        </Link>
 
         <p className="mt-4 text-center text-sm text-gray-600">
           Don't have an account?{' '}

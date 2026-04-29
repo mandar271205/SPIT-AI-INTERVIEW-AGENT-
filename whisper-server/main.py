@@ -8,10 +8,10 @@ import uvicorn
 
 app = FastAPI(title="Faster-Whisper Transcription Server")
 
-# Allow Next.js dev server to call this
+# Allow local Next.js dev servers to call this when testing directly.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=["http://localhost:3000", "http://localhost:3001"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
